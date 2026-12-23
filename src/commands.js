@@ -1,5 +1,4 @@
 import { SlashCommandBuilder } from 'discord.js';
-import { RANKS } from './config.js';
 import { INFRACTION_TYPES } from './content.js';
 import * as applications from './features/applications.js';
 import * as infractions from './features/infractions.js';
@@ -21,6 +20,7 @@ export const definitions = [
 
   make('ticket', 'Ticket commands')
     .addSubcommand((s) => s.setName('menu').setDescription('Post the ticket panel (development team)'))
+    .addSubcommand((s) => s.setName('close').setDescription('Close this ticket now (whoever claimed it, Senior High Rank, development team)'))
     .addSubcommand((s) => s.setName('close-request').setDescription('Ask the person who opened this ticket if it can be closed'))
     .addSubcommand((s) => s.setName('rename').setDescription('Rename this ticket')
       .addStringOption((o) => o.setName('name').setDescription('The new name').setMaxLength(90).setRequired(true)))
@@ -44,7 +44,7 @@ export const definitions = [
 
   make('promote', 'Promote a staff member (High Rank and above)')
     .addUserOption(user('user', 'Who to promote'))
-    .addStringOption((o) => o.setName('rank').setDescription('Their new rank').setRequired(true).addChoices(choices(RANKS.map((r) => r.name))))
+    .addRoleOption((o) => o.setName('rank').setDescription('Their new rank').setRequired(true))
     .addStringOption((o) => o.setName('reason').setDescription('Shown in the promotions channel').setMaxLength(1000)),
 
   make('training', 'Training commands')

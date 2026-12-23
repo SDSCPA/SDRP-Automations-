@@ -3,7 +3,7 @@ import { waveActivity } from '../melonly.js';
 import { rankOf, setRank, WAVE_TOP } from '../ranks.js';
 import { db, save } from '../store.js';
 import { button, card, row } from '../ui.js';
-import { changeRoles, duration, getChannel, getMember, has, HOUR, lock, paginate, stamp, tell } from '../util.js';
+import { changeRoles, code, duration, getChannel, getMember, has, HOUR, lock, paginate, stamp, tell } from '../util.js';
 
 const DAY = 24 * HOUR;
 
@@ -64,6 +64,10 @@ const noticeFor = (member) => (has(member, 'inactivity2') ? 0 : has(member, 'ina
 
 function promoteLine(p) {
   return `- ${tag(p.id)}: ${name(p.rank)} → **${name(p.to)}** (${duration(p.ms)}${p.double ? ', double promotion' : ''})`;
+}
+/** What the promotions channel sees: the new rank only. */
+function announceLine(p) {
+  return `- ${tag(p.id)}: ${code(name(p.to))} (${duration(p.ms)}${p.double ? ', double promotion' : ''})`;
 }
 function missedLine(p) {
   const action = p.notice ? `gets Inactivity Notice ${p.notice}` : 'already has Inactivity Notice 2';
@@ -169,7 +173,7 @@ async function confirm(i, key) {
   const problems = [];
   const promoted = everyone.filter((p) => p.kind === 'promote');
   const missed = everyone.filter((p) => p.kind === 'missed');
-  await post(promotions, 'Wave Promotions', `${dates}\nCongratulations to everyone who was promoted this wave!`, promoted.map(promoteLine))
+  await post(promotions, 'Wave Promotions', `${dates}\nCongratulations to everyone who was promoted this wave!`, promoted.map(announceLine))
     .catch((e) => problems.push(`I couldn't post in the promotions channel (${e.message})`));
   await post(infractions, 'Missed Quota', `${dates}\nThese staff members didn't reach their shift quota this wave.`, missed.map(missedLine))
     .catch((e) => problems.push(`I couldn't post in the infractions channel (${e.message})`));

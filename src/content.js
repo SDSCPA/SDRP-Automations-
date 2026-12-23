@@ -121,23 +121,23 @@ export const TICKET_TYPES = {
   general: {
     name: 'General Support', prefix: 'general', category: 'general', emoji: '💬',
     description: 'Questions, inquiries, and anything else you need help with.',
-    staff: ['support', 'highRank', 'seniorHighRank'], ping: 'support',
+    staff: ['support', 'highRank', 'seniorHighRank', 'development'], ping: 'support',
   },
   internal: {
     name: 'Internal Affairs', prefix: 'ia', category: 'internal', emoji: '🛡️',
     description: 'Report a staff member.',
-    staff: ['support', 'highRank', 'seniorHighRank'], ping: 'support',
+    staff: ['support', 'highRank', 'seniorHighRank', 'development'], ping: 'support',
   },
   highrank: {
     name: 'High Rank Support', prefix: 'highrank', category: 'highrank', emoji: '⭐',
     description: 'Anything that needs management, command, or ownership.',
-    staff: ['highRank', 'seniorHighRank'], ping: 'highRank',
+    staff: ['highRank', 'seniorHighRank', 'development'], ping: 'highRank',
   },
   // Opened from the applications panel, not the ticket menu.
   media: {
     name: 'Media Application', prefix: 'media', category: 'highrank', emoji: '🎬', hidden: true,
     description: 'Apply for the media team.',
-    staff: ['highRank', 'seniorHighRank'], ping: 'highRank',
+    staff: ['highRank', 'seniorHighRank', 'development'], ping: 'highRank',
   },
 };
 

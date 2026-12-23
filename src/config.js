@@ -13,6 +13,8 @@ export const CHANNELS = {
   assistance: '1582577586998087780',
   promotions: '1585042661449146498',
   trainingRequests: '1582583060958941225',
+  trainingResults: '1582587871142088794',
+  commandLogs: '1585223599965339708',
 };
 
 export const TICKET_CATEGORIES = {

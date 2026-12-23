@@ -1,14 +1,16 @@
-import { ChannelType, PermissionFlagsBits as P, StringSelectMenuBuilder } from 'discord.js';
+import {
+  ChannelType, LabelBuilder, ModalBuilder, PermissionFlagsBits as P, StringSelectMenuBuilder, TextInputBuilder, TextInputStyle,
+} from 'discord.js';
 import { CHANNELS, ROLES, TICKET_CATEGORIES } from '../config.js';
 import { TICKET_TYPES } from '../content.js';
 import { db, save } from '../store.js';
 import { button, card, lightEdit, row, swap } from '../ui.js';
-import { dm, getChannel, getMember, has, lock, quote, roleTag, stamp, tell, UserError } from '../util.js';
+import { box, can, dm, getChannel, getMember, has, lock, quote, roleTag, stamp, tell, UserError } from '../util.js';
 import { buildTranscript } from '../transcript.js';
 
 const SEE = [P.ViewChannel, P.ReadMessageHistory];
 const TALK = [P.SendMessages, P.AttachFiles, P.EmbedLinks];
-const canAlwaysTalk = ['highRank', 'seniorHighRank'];
+const canAlwaysTalk = ['highRank', 'seniorHighRank', 'development'];
 
 const isStaff = (member, ticket) => has(member, ...TICKET_TYPES[ticket.type].staff);
 
@@ -32,22 +34,43 @@ function ticketCard(ticket) {
     body: [
       `## ${t.name}`,
       `Welcome, <@${ticket.openerId}>. ${roleTag(t.ping)} will be with you soon.`,
+      `**Reason:** ${box(ticket.reason ?? 'Not given')}`,
       quote(ticket.type === 'media'
         ? "Tell us about your content and link your channels. The team will ask you the rest of their questions here."
-        : 'While you wait, tell us what you need and add any screenshots or clips.'),
+        : 'While you wait, add any details, screenshots or clips that will help.'),
       '---',
       ticket.claimerId ? `**Claimed by:** <@${ticket.claimerId}>` : null,
-      row(button('ticket:claim', ticket.claimerId ? 'Claimed' : 'Claim', 'green', !!ticket.claimerId)),
+      row(button('ticket:claim', ticket.claimerId ? 'Claimed' : 'Claim', 'green', !!ticket.claimerId), button('ticket:close-ask', 'Close', 'red')),
     ],
   });
 }
 
-export function openTicket(i, type) {
+function alreadyOpen(i, type) {
+  const existing = Object.entries(db.tickets).find(([, x]) => x.openerId === i.user.id && x.type === type);
+  return existing && `You already have a ${TICKET_TYPES[type].name.toLowerCase()} ticket open: <#${existing[0]}>`;
+}
+
+/** Asks why they're opening the ticket. The ticket itself opens once they submit. */
+export async function askReason(i, type) {
+  const existing = alreadyOpen(i, type);
+  if (existing) return tell(i, existing);
+  await i.showModal(new ModalBuilder()
+    .setCustomId(`ticket:reason:${type}`)
+    .setTitle(TICKET_TYPES[type].name)
+    .addLabelComponents(new LabelBuilder().setLabel('Why are you opening this ticket?').setTextInputComponent(
+      new TextInputBuilder().setCustomId('reason').setStyle(TextInputStyle.Paragraph).setMaxLength(1000).setRequired(true))));
+}
+
+export async function onModal(i, [action, type]) {
+  if (action === 'reason') await openTicket(i, type, i.fields.getTextInputValue('reason').trim() || 'No reason given');
+}
+
+function openTicket(i, type, reason) {
   return lock(`open-ticket:${i.user.id}`, async () => {
     await i.deferReply({ flags: 64 });
     const t = TICKET_TYPES[type];
-    const existing = Object.entries(db.tickets).find(([, x]) => x.openerId === i.user.id && x.type === type);
-    if (existing) return tell(i, `You already have a ${t.name.toLowerCase()} ticket open: <#${existing[0]}>`);
+    const existing = alreadyOpen(i, type);
+    if (existing) return tell(i, existing);
 
     const me = i.client.user.id;
     let channel;
@@ -68,7 +91,7 @@ export function openTicket(i, type) {
       console.error('Could not open a ticket:', error.message);
       throw new UserError("I couldn't open the ticket channel. Staff: check that the ticket category still exists, isn't full (50 channels), and that I have the Administrator permission.");
     }
-    const ticket = { type, openerId: i.user.id, claimerId: null, openedAt: Date.now() };
+    const ticket = { type, reason, openerId: i.user.id, claimerId: null, openedAt: Date.now() };
     db.tickets[channel.id] = ticket;
     save();
     await channel.send(ticketCard(ticket));
@@ -120,11 +143,34 @@ function ticketFor(i) {
   return ticket;
 }
 
+/** Whoever claimed it, Senior High Rank and the development team can close a ticket without asking the opener. */
+const canClose = (i, ticket) => ticket.claimerId === i.user.id || can(i.member, 'seniorHighRank');
+const cantClose = 'Only the person who claimed this ticket, Senior High Rank or the development team can close it.';
+
+/** The Close button asks once more, since closing deletes the channel. */
+async function askClose(i) {
+  const ticket = ticketFor(i);
+  if (!canClose(i, ticket)) return tell(i, cantClose);
+  await i.reply({
+    content: 'Close this ticket? The transcript is saved and the channel is deleted.',
+    components: [row(button('ticket:close-now', 'Yes, close it', 'red'))], flags: 64,
+  });
+}
+
+async function closeNow(i) {
+  const ticket = ticketFor(i);
+  if (!canClose(i, ticket)) return tell(i, cantClose);
+  const text = 'Closing this ticket and saving the transcript.';
+  if (i.isButton()) await i.update({ content: text, components: [] });
+  else await tell(i, text);
+  await close(i.channel, ticket, i.user.id);
+}
+
 async function closeRequest(i) {
   const ticket = ticketFor(i);
   if (!isStaff(i.member, ticket)) return tell(i, 'Only the staff member who claimed this ticket can do that.');
-  if (!ticket.claimerId) return tell(i, 'Claim the ticket first.');
-  if (ticket.claimerId !== i.user.id) {
+  if (!ticket.claimerId && !canClose(i, ticket)) return tell(i, 'Claim the ticket first.');
+  if (!canClose(i, ticket)) {
     // If the claimer is gone, a high rank can step in so the ticket isn't stuck open.
     const claimer = await getMember(i.guild, ticket.claimerId);
     const abandoned = !claimer || !isStaff(claimer, ticket);
@@ -150,7 +196,7 @@ async function answerClose(i, action) {
   if (i.user.id !== ticket.openerId) return tell(i, 'Only the person who opened this ticket can choose.');
   if (action === 'continue') {
     return swap(i, card({
-      strip: false, mentions: { users: [ticket.claimerId] },
+      strip: false, mentions: { users: ticket.claimerId ? [ticket.claimerId] : [] },
       body: [`<@${ticket.openerId}> still needs help, so this ticket stays open.`],
     }));
   }
@@ -167,7 +213,7 @@ async function close(channel, ticket, closedBy) {
     const t = TICKET_TYPES[ticket.type];
     const transcript = await buildTranscript(channel, ticket, t.name);
     const attach = () => ({ attachment: transcript.data, name: transcript.name });
-    const details = `**Type:** ${t.name}\n**Opened by:** <@${ticket.openerId}> ${stamp(ticket.openedAt)}\n**Claimed by:** ${ticket.claimerId ? `<@${ticket.claimerId}>` : 'Nobody'}\n**Closed by:** <@${closedBy}>`;
+    const details = `**Type:** ${t.name}\n**Reason:** ${box(ticket.reason ?? 'Not given').slice(0, 1200)}\n**Opened by:** <@${ticket.openerId}> ${stamp(ticket.openedAt)}\n**Claimed by:** ${ticket.claimerId ? `<@${ticket.claimerId}>` : 'Nobody'}\n**Closed by:** <@${closedBy}>`;
 
     // The log copy is saved first. If that fails the channel is kept, so nothing is lost.
     await log(channel.client, {
@@ -188,6 +234,7 @@ async function close(channel, ticket, closedBy) {
 }
 
 export const commands = {
+  'ticket close': (i) => lock(`ticket:${i.channelId}`, () => closeNow(i)),
   'ticket close-request': closeRequest,
 
   async 'ticket rename'(i) {
@@ -213,11 +260,16 @@ export const commands = {
 };
 
 export async function onButton(i, [action]) {
-  return lock(`ticket:${i.channelId}`, () => (action === 'claim' ? claim(i) : answerClose(i, action)));
+  return lock(`ticket:${i.channelId}`, () => {
+    if (action === 'claim') return claim(i);
+    if (action === 'close-ask') return askClose(i);
+    if (action === 'close-now') return closeNow(i);
+    return answerClose(i, action);
+  });
 }
 
 export async function onSelect(i) {
-  await openTicket(i, i.values[0]);
+  await askReason(i, i.values[0]);
   await lightEdit(i.message, panel()).catch(() => {}); // clears the dropdown for next time
 }
 

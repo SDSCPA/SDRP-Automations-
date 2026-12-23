@@ -5,8 +5,8 @@ import { APPLICATION_COOLDOWN_MIN, APPLICATION_TIMEOUT_MIN, CHANNELS, ROLES } fr
 import { APPLICATIONS } from '../content.js';
 import { db, nextId, save } from '../store.js';
 import { button, card, forEdit, linkButton, row, swap } from '../ui.js';
-import { changeRoles, countSentences, dm, getChannel, getMember, has, lock, MINUTE, paginate, quote, roleTag, stamp, tell } from '../util.js';
-import { openTicket } from './tickets.js';
+import { box, can, changeRoles, countSentences, dm, getChannel, getMember, has, lock, MINUTE, paginate, quote, roleTag, stamp, tell } from '../util.js';
+import { askReason } from './tickets.js';
 
 const OUTCOMES = {
   accept: { label: 'Accept', word: 'Accepted', style: 'green' },
@@ -218,7 +218,7 @@ async function submit(client, user, session) {
 // ---------- Accept, deny, blacklist ----------
 
 async function openReview(i, outcome, id) {
-  if (!has(i.member, 'applicationReader')) return tell(i, 'Only application readers can do that.');
+  if (!can(i.member, 'applicationReader')) return tell(i, 'Only application readers can do that.');
   if (db.applications[id]?.status !== 'pending') return tell(i, 'This application has already been decided.');
   await i.showModal(new ModalBuilder()
     .setCustomId(`app:decide:${outcome}:${id}`)
@@ -230,7 +230,7 @@ async function openReview(i, outcome, id) {
 }
 
 async function decide(i, outcome, id) {
-  if (!has(i.member, 'applicationReader')) return tell(i, 'Only application readers can do that.');
+  if (!can(i.member, 'applicationReader')) return tell(i, 'Only application readers can do that.');
   const app = db.applications[id];
   if (app?.status !== 'pending') return tell(i, 'Someone else already decided this application.');
   const notes = i.fields.getTextInputValue('notes').trim();
@@ -244,7 +244,7 @@ async function decide(i, outcome, id) {
 
   const pages = applicationPages(app);
   await swap(i, applicationCard(app, pages, pages.length - 1,
-    `**${word}** by <@${i.user.id}> ${stamp(app.decidedAt, 'R')}\n${quote(notes)}`));
+    `**${word}** by <@${i.user.id}> ${stamp(app.decidedAt, 'R')}\n${quote(box(notes))}`));
 
   const problems = [];
   const member = await getMember(i.guild, app.userId);
@@ -258,7 +258,7 @@ async function decide(i, outcome, id) {
     mentions: { users: [app.userId] },
     body: [
       `## ${name} Results — ${word}`,
-      `**Applicant:** <@${app.userId}>\n**Reviewed By:** <@${i.user.id}>\n**Reason:** ${notes}`,
+      `**Applicant:** <@${app.userId}>\n**Reviewed By:** <@${i.user.id}>\n**Reason:** ${box(notes)}`,
     ],
   })).catch((e) => problems.push(`I couldn't post in the results channel (${e.message})`));
 
@@ -270,13 +270,13 @@ async function decide(i, outcome, id) {
     'staff:blacklist': "You can't apply for the staff team again.",
   }[`${app.type}:${outcome}`];
   const user = await i.client.users.fetch(app.userId).catch(() => null);
-  const sent = user && await dm(user, card({ body: [`## ${name} — ${word}`, `**Notes from the reviewer:**\n${quote(notes)}`, next] }));
+  const sent = user && await dm(user, card({ body: [`## ${name} — ${word}`, `**Notes from the reviewer:**\n${quote(box(notes))}`, next] }));
   if (!sent) problems.push('their DMs are closed, so they only have the results channel');
   await tell(i, problems.length ? `Saved as **${word}**, but ${problems.join('; ')}.` : `Saved as **${word}**. The applicant has been told.`);
 }
 
 export async function onButton(i, [action, a, b]) {
-  if (action === 'media') return openTicket(i, 'media');
+  if (action === 'media') return askReason(i, 'media');
   if (action === 'review') return openReview(i, a, b);
   return lock(`app:${i.user.id}`, () => {
     if (action === 'start') return start(i, a);

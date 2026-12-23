@@ -1,4 +1,5 @@
 import { Client, Events, GatewayIntentBits as Intent, Partials } from 'discord.js';
+import { logCommand } from './commandlog.js';
 import { definitions, features, handlers } from './commands.js';
 import { GUILD_ID } from './config.js';
 import { expireSessions, onDirectMessage } from './features/applications.js';
@@ -12,6 +13,8 @@ async function route(i) {
   if (i.guildId && i.guildId !== GUILD_ID) return;
   if (i.isChatInputCommand()) {
     const name = [i.commandName, i.options.getSubcommand(false)].filter(Boolean).join(' ');
+    // Runs alongside the command, so a logging problem can't slow it down or stop it.
+    logCommand(i, name).catch((error) => console.error('Could not log a command:', error.message));
     return handlers[name]?.(i);
   }
   if (!i.customId) return;

@@ -5,10 +5,15 @@ export const MINUTE = 60_000;
 export const HOUR = 3_600_000;
 
 export const has = (member, ...keys) => keys.some((k) => member.roles.cache.has(ROLES[k]));
+/** Like has(), but for permission checks: the development team is always allowed. */
+export const can = (member, ...keys) => has(member, 'development', ...keys);
 export const roleTag = (key) => `<@&${ROLES[key]}>`;
 export const stamp = (ms, style = 'f') => `<t:${Math.floor(ms / 1000)}:${style}>`;
 export const quote = (text) => String(text).split('\n').map((l) => `> ${l}`).join('\n');
 export const code = (text) => `\`${String(text).replaceAll('`', "'")}\``;
+
+/** Puts typed text, like a reason, in a gray text box. Each line gets its own box so line breaks survive. */
+export const box = (text) => String(text).split('\n').map((l) => l.trim()).filter(Boolean).map(code).join('\n');
 
 export function duration(ms) {
   const m = Math.floor(ms / MINUTE);
@@ -18,8 +23,9 @@ export function duration(ms) {
 /** Private reply that works whether or not the interaction was already answered. */
 export async function tell(i, content) {
   const body = { content, allowedMentions: { parse: [] } };
-  if (i.deferred && !i.replied) return i.editReply(body);
-  if (i.replied) return i.followUp({ ...body, flags: MessageFlags.Ephemeral });
+  // ephemeral is only set after deferReply. After deferUpdate it's null, and an edit there would overwrite the public post.
+  if (i.deferred && !i.replied && i.ephemeral !== null) return i.editReply(body);
+  if (i.deferred || i.replied) return i.followUp({ ...body, flags: MessageFlags.Ephemeral });
   return i.reply({ ...body, flags: MessageFlags.Ephemeral });
 }
 

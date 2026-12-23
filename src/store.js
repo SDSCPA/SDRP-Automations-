@@ -11,6 +11,7 @@ const defaults = () => ({
   cooldowns: {},     // "type:userId" -> time they can apply again
   tickets: {},       // channelId -> ticket
   trainings: {},     // id -> training result
+  trainingRequests: {}, // id -> training request
   session: { online: false },
   waves: {},         // wave key -> progress
   lastWave: null,

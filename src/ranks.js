@@ -34,7 +34,13 @@ export function rolesAfter(currentIds, from, to, teams = {}) {
   return [...roles];
 }
 
-export async function setRank(member, to, reason) {
-  const ids = [...member.roles.cache.keys()].filter((id) => id !== member.guild.id);
+/** hire: they aren't staff yet, so also give what training would have given them. */
+export async function setRank(member, to, reason, { hire = false } = {}) {
+  const ids = new Set(member.roles.cache.keys());
+  ids.delete(member.guild.id);
+  if (hire) {
+    for (const key of ['awaitingTraining', 'modInTraining', 'terminated']) ids.delete(ROLES[key]);
+    for (const key of ['staffTeam', 'staffDivider']) ids.add(ROLES[key]);
+  }
   await member.roles.set(rolesAfter(ids, rankOf(member), to, teamRoles(member.guild)), reason);
 }

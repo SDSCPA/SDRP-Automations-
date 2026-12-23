@@ -1,7 +1,7 @@
 import { ROLES, SESSION_REFRESH_SECONDS } from '../config.js';
 import { db, save } from '../store.js';
 import { button, card, lightEdit, row } from '../ui.js';
-import { code, has, lock, quote, roleTag, stamp, tell, UserError } from '../util.js';
+import { can, code, lock, quote, roleTag, stamp, tell, UserError } from '../util.js';
 
 let live = null;      // last good answer from ERLC
 let lastError = '';
@@ -98,7 +98,7 @@ export async function postPanel(channel) {
 
 function setSession(i, online) {
   return lock('session-toggle', async () => {
-    if (!has(i.member, 'sessionManager')) return tell(i, 'Only session managers can do that.');
+    if (!can(i.member, 'sessionManager')) return tell(i, 'Only session managers can do that.');
     if (db.session.online === online) return tell(i, online ? 'A session is already running.' : 'There is no session running.');
     await i.deferReply({ flags: 64 });
     const channel = await panelChannel(i.client);
